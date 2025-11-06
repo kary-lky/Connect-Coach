@@ -1,0 +1,5 @@
+id,name,credits,price_hkd,discount,description,is_active,created_at,updated_at
+5,Basic,10,50,0,Perfect for trying out our platform,t,2025-07-13 05:07:14.369,2025-07-13 05:07:14.369
+6,Standard,25,100,0,Great value for regular users,t,2025-07-13 05:07:14.618,2025-07-13 05:07:14.618
+7,Premium,60,200,0,Best value for power users,t,2025-07-13 05:07:14.858,2025-07-13 05:07:14.858
+8,Deluxe,150,450,0,Maximum value for heavy users,t,2025-07-13 05:07:15.099,2025-07-13 05:07:15.099
