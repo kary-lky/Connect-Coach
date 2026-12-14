@@ -1,0 +1,376 @@
+// Connect Coach v2 – data model
+// Money is stored as integers: credits (whole units) and HKD in cents.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  COACH
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  FROZEN
+}
+
+model User {
+  id             String     @id @default(cuid())
+  email          String     @unique
+  name           String
+  passwordHash   String
+  role           Role       @default(STUDENT)
+  status         UserStatus @default(ACTIVE)
+  locale         String     @default("zh-HK")
+  /// Incremented on password change / freeze to invalidate existing sessions.
+  sessionVersion Int        @default(0)
+  failedLogins   Int        @default(0)
+  lockedUntil    DateTime?
+  /// Student credit balance. Never negative (enforced by conditional updates + DB check).
+  creditBalance  Int        @default(0)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  coachProfile    CoachProfile?
+  bookings        Booking[]
+  reviews         Review[]
+  ledger          CreditLedger[]
+  purchases       CreditPurchase[]      @relation("PurchaseUser")
+  reviewedBuys    CreditPurchase[]      @relation("PurchaseReviewer")
+  files           File[]
+  conversations   Conversation[]
+  messages        Message[]
+  resetTokens     PasswordResetToken[]
+  auditLogs       AuditLog[]
+  reviewedCoaches CoachProfile[]        @relation("CoachReviewer")
+  reviewedPayouts PayoutRequest[]       @relation("PayoutReviewer")
+}
+
+enum CoachStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model CoachProfile {
+  id              String      @id @default(cuid())
+  userId          String      @unique
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName     String
+  headline        String      @default("")
+  bio             String      @default("")
+  skills          String[]
+  languages       String[]
+  district        String      @default("")
+  yearsExperience Int         @default(0)
+  status          CoachStatus @default(DRAFT)
+  reviewNote      String?
+  reviewedById    String?
+  reviewedBy      User?       @relation("CoachReviewer", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  submittedAt     DateTime?
+  ratingAvg       Float       @default(0)
+  ratingCount     Int         @default(0)
+  /// Withdrawable earnings in credits (net of platform fee).
+  earningsBalance Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  documents     CoachDocument[]
+  slots         Slot[]
+  reviews       Review[]
+  earnings      CoachEarning[]
+  payouts       PayoutRequest[]
+  conversations Conversation[]
+
+  @@index([status])
+}
+
+enum FileKind {
+  QUALIFICATION
+  RECEIPT
+}
+
+/// Uploaded files are stored privately (never under /public) and served through
+/// an authorization-checked route.
+model File {
+  id           String   @id @default(cuid())
+  ownerId      String
+  owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  kind         FileKind
+  mime         String
+  size         Int
+  storageKey   String   @unique
+  originalName String
+  createdAt    DateTime @default(now())
+
+  coachDocument CoachDocument?
+  purchase      CreditPurchase?
+}
+
+model CoachDocument {
+  id        String       @id @default(cuid())
+  coachId   String
+  coach     CoachProfile @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  fileId    String       @unique
+  file      File         @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime     @default(now())
+}
+
+enum SessionMode {
+  ONLINE
+  IN_PERSON
+}
+
+enum SlotStatus {
+  OPEN
+  CANCELLED
+}
+
+model Slot {
+  id           String       @id @default(cuid())
+  coachId      String
+  coach        CoachProfile @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  startsAt     DateTime
+  endsAt       DateTime
+  skill        String
+  priceCredits Int
+  capacity     Int          @default(1)
+  /// Number of active (non-cancelled) bookings. Updated atomically.
+  bookedCount  Int          @default(0)
+  mode         SessionMode  @default(ONLINE)
+  locationNote String       @default("")
+  status       SlotStatus   @default(OPEN)
+  createdAt    DateTime     @default(now())
+
+  bookings Booking[]
+
+  @@index([coachId, startsAt])
+  @@index([startsAt, status])
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED_BY_STUDENT
+  CANCELLED_BY_COACH
+  COMPLETED
+  NO_SHOW
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  slotId          String
+  slot            Slot          @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status          BookingStatus @default(CONFIRMED)
+  priceCredits    Int
+  refundedCredits Int           @default(0)
+  note            String        @default("")
+  createdAt       DateTime      @default(now())
+  cancelledAt     DateTime?
+  completedAt     DateTime?
+
+  review  Review?
+  earning CoachEarning?
+
+  @@unique([slotId, studentId])
+  @@index([studentId, createdAt])
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  bookingId String       @unique
+  booking   Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  coachId   String
+  coach     CoachProfile @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String       @default("")
+  createdAt DateTime     @default(now())
+
+  @@index([coachId, createdAt])
+}
+
+enum LedgerType {
+  PURCHASE
+  BOOKING
+  REFUND
+  ADJUSTMENT
+}
+
+/// Append-only record of every change to a student's credit balance.
+model CreditLedger {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta        Int
+  balanceAfter Int
+  type         LedgerType
+  refId        String?
+  note         String     @default("")
+  createdAt    DateTime   @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model CreditPackage {
+  id        String   @id @default(cuid())
+  nameEn    String
+  nameZh    String
+  credits   Int
+  /// Price in HKD cents
+  priceHkd  Int
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  purchases CreditPurchase[]
+}
+
+enum PaymentMethod {
+  FPS
+  PAYME
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model CreditPurchase {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation("PurchaseUser", fields: [userId], references: [id], onDelete: Cascade)
+  packageId     String
+  package       CreditPackage @relation(fields: [packageId], references: [id])
+  credits       Int
+  amountHkd     Int
+  method        PaymentMethod
+  reference     String        @default("")
+  receiptFileId String        @unique
+  receiptFile   File          @relation(fields: [receiptFileId], references: [id])
+  status        ReviewStatus  @default(PENDING)
+  reviewNote    String?
+  reviewedById  String?
+  reviewedBy    User?         @relation("PurchaseReviewer", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+model CoachEarning {
+  id           String       @id @default(cuid())
+  coachId      String
+  coach        CoachProfile @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  bookingId    String       @unique
+  booking      Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  grossCredits Int
+  feeCredits   Int
+  netCredits   Int
+  createdAt    DateTime     @default(now())
+
+  @@index([coachId, createdAt])
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+  REJECTED
+}
+
+model PayoutRequest {
+  id           String        @id @default(cuid())
+  coachId      String
+  coach        CoachProfile  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  credits      Int
+  amountHkd    Int
+  method       PaymentMethod
+  accountInfo  String
+  status       PayoutStatus  @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  reviewedBy   User?         @relation("PayoutReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([status, createdAt])
+}
+
+model Conversation {
+  id            String       @id @default(cuid())
+  studentId     String
+  student       User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  coachId       String
+  coach         CoachProfile @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  lastMessageAt DateTime     @default(now())
+  createdAt     DateTime     @default(now())
+
+  messages Message[]
+
+  @@unique([studentId, coachId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body           String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token; the raw token is only ever sent by email.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String
+  targetId   String
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Fixed-window rate limiting shared across app instances.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}

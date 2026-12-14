@@ -1,5 +1,0 @@
-id,key,value,description,updated_by,updated_at
-1,platformFeePercentage,10,Platform fee percentage charged on each booking,1,2025-03-30 04:53:37.5467
-2,minBookingPrice,25,Minimum price allowed for bookings,1,2025-03-30 04:53:37.5467
-3,maxBookingPrice,500,Maximum price allowed for bookings,1,2025-03-30 04:53:37.5467
-5,allowedSkills,"JavaScript,Python,React,Angular,Node.js,Vue.js,CSS,HTML,SQL,MongoDB",Comma-separated list of allowed skills for coaches,20,2025-03-30 16:36:48.094

@@ -1,0 +1,20 @@
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets & local data – never commit
+.env
+.env.*
+!.env.example
+storage/
+*.sql
+*.dump
+*cookies*.txt
+exports*/
+data_exports/
+
+.DS_Store
+npm-debug.log*
