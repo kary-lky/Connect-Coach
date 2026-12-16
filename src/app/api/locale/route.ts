@@ -15,11 +15,15 @@ export async function POST(req: Request) {
     await prisma.user.update({ where: { id: user.id }, data: { locale } }).catch(() => {});
   }
 
+  const allowIframe = process.env.ALLOW_IFRAME_PREVIEW === "true";
+  const isHttps =
+    req.headers.get("x-forwarded-proto") === "https" || req.url.startsWith("https://");
+
   const res = NextResponse.json({ ok: true, locale });
   res.cookies.set("cc_locale", locale, {
     httpOnly: false,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    sameSite: allowIframe ? "none" : "lax",
+    secure: allowIframe || isHttps,
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
   });

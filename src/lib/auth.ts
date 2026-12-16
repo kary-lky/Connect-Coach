@@ -22,10 +22,27 @@ const credsSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
+const allowIframePreview = process.env.ALLOW_IFRAME_PREVIEW === "true";
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 7 },
   pages: { signIn: "/login" },
   trustHost: true,
+  ...(allowIframePreview
+    ? {
+        cookies: {
+          sessionToken: {
+            options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true },
+          },
+          callbackUrl: {
+            options: { sameSite: "none" as const, path: "/", secure: true },
+          },
+          csrfToken: {
+            options: { httpOnly: true, sameSite: "none" as const, path: "/", secure: true },
+          },
+        },
+      }
+    : {}),
   providers: [
     Credentials({
       credentials: { email: {}, password: {} },

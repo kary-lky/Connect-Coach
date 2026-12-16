@@ -15,11 +15,22 @@ export function LocaleToggle({ locale }: { locale: string }) {
       disabled={pending}
       onClick={() => {
         start(async () => {
-          await fetch("/api/locale", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ locale: next }),
-          });
+          const isHttps = window.location.protocol === "https:";
+          const inIframe = window.self !== window.top;
+          // Set cookie immediately on the client as fallback, then persist via API.
+          document.cookie = `cc_locale=${next}; Path=/; Max-Age=31536000; SameSite=${
+            inIframe && isHttps ? "None; Secure" : "Lax"
+          }`;
+          try {
+            await fetch("/api/locale", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ locale: next }),
+            });
+          } catch {
+            // Client cookie fallback already set above.
+          }
           router.refresh();
         });
       }}
