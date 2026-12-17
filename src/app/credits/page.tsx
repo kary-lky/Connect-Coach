@@ -28,8 +28,14 @@ export default async function CreditsPage() {
     }),
   ]);
 
-  const fpsId = process.env.NEXT_PUBLIC_FPS_ID || "1234567";
-  const paymeLink = process.env.NEXT_PUBLIC_PAYME_LINK || "";
+  const fpsId =
+    process.env.PLATFORM_FPS_ID ||
+    process.env.NEXT_PUBLIC_FPS_ID ||
+    (process.env.SEED_DEMO === "true" ? "1234567" : "");
+  const paymeLink =
+    process.env.PLATFORM_PAYME_LINK ||
+    process.env.NEXT_PUBLIC_PAYME_LINK ||
+    "";
 
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -48,12 +54,21 @@ export default async function CreditsPage() {
             {t("payInfo")}
           </p>
           <div className="alert alert-info stack-sm">
-            <div>
-              <strong>{t("fpsId")}:</strong> <code>{fpsId}</code>
-            </div>
+            {fpsId && (
+              <div>
+                <strong>{t("fpsId")}:</strong> <code>{fpsId}</code>
+              </div>
+            )}
             {paymeLink && (
               <div>
                 <strong>{t("paymeLink")}:</strong> {paymeLink}
+              </div>
+            )}
+            {!fpsId && !paymeLink && (
+              <div>
+                {locale === "zh-HK"
+                  ? "平台尚未設定 FPS / PayMe 收款資料，請聯絡管理員取得轉帳資料。"
+                  : "Platform FPS / PayMe payment details are not configured yet. Please contact an administrator."}
               </div>
             )}
           </div>

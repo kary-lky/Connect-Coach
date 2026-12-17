@@ -75,7 +75,11 @@ export async function forgotPasswordAction(
   return runAction(async () => {
     await rateLimit(`forgot:${await clientIp()}`, 5, 3600);
     const email = String(fd.get("email") ?? "");
-    const baseUrl = process.env.AUTH_URL || "http://localhost:3000";
+    const baseUrl =
+      process.env.AUTH_URL ||
+      (process.env.RAILWAY_PUBLIC_DOMAIN
+        ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+        : "http://localhost:3000");
     await requestPasswordReset(email, baseUrl);
   });
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/db";
-import { sniff } from "@/lib/files";
+import { getS3Config, sniff } from "@/lib/files";
 import { registerUser } from "@/server/services/account";
 import {
   bookSlot,
@@ -57,6 +57,88 @@ describe("Connect Coach v2 security & business invariants", () => {
       "image/png",
     );
     expect(sniff(Buffer.from("%PDF-1.7\n1 0 obj"))?.mime).toBe("application/pdf");
+  });
+
+  it("resolves S3 config across Railway bare vars, AWS_* vars, S3_* overrides, and null when unset", () => {
+    const keys = [
+      "S3_BUCKET",
+      "S3_ENDPOINT",
+      "S3_ACCESS_KEY_ID",
+      "S3_SECRET_ACCESS_KEY",
+      "S3_REGION",
+      "S3_FORCE_PATH_STYLE",
+      "AWS_S3_BUCKET_NAME",
+      "AWS_ENDPOINT_URL",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_DEFAULT_REGION",
+      "AWS_REGION",
+      "BUCKET",
+      "ENDPOINT",
+      "ACCESS_KEY_ID",
+      "SECRET_ACCESS_KEY",
+      "REGION",
+    ] as const;
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    const clearAll = () => {
+      for (const k of keys) delete process.env[k];
+    };
+
+    try {
+      clearAll();
+      expect(getS3Config()).toBeNull();
+
+      // Railway Bucket bare reference vars
+      process.env.BUCKET = "rw-bucket";
+      process.env.ENDPOINT = "https://t3.storageapi.dev";
+      process.env.ACCESS_KEY_ID = "rw-key";
+      process.env.SECRET_ACCESS_KEY = "rw-secret";
+      process.env.REGION = "auto";
+      expect(getS3Config()).toEqual({
+        bucket: "rw-bucket",
+        endpoint: "https://t3.storageapi.dev",
+        accessKeyId: "rw-key",
+        secretAccessKey: "rw-secret",
+        region: "auto",
+        forcePathStyle: false,
+      });
+
+      // Railway "Add to Service" AWS_* vars take precedence over bare vars
+      process.env.AWS_S3_BUCKET_NAME = "aws-bucket";
+      process.env.AWS_ENDPOINT_URL = "https://t3.storageapi.dev";
+      process.env.AWS_ACCESS_KEY_ID = "aws-key";
+      process.env.AWS_SECRET_ACCESS_KEY = "aws-secret";
+      process.env.AWS_DEFAULT_REGION = "us-east-1";
+      expect(getS3Config()).toEqual({
+        bucket: "aws-bucket",
+        endpoint: "https://t3.storageapi.dev",
+        accessKeyId: "aws-key",
+        secretAccessKey: "aws-secret",
+        region: "us-east-1",
+        forcePathStyle: false,
+      });
+
+      // Explicit S3_* overrides take highest precedence
+      process.env.S3_BUCKET = "s3-bucket";
+      process.env.S3_ENDPOINT = "https://r2.example.com";
+      process.env.S3_ACCESS_KEY_ID = "s3-key";
+      process.env.S3_SECRET_ACCESS_KEY = "s3-secret";
+      process.env.S3_REGION = "apac";
+      process.env.S3_FORCE_PATH_STYLE = "true";
+      expect(getS3Config()).toEqual({
+        bucket: "s3-bucket",
+        endpoint: "https://r2.example.com",
+        accessKeyId: "s3-key",
+        secretAccessKey: "s3-secret",
+        region: "apac",
+        forcePathStyle: true,
+      });
+    } finally {
+      clearAll();
+      for (const k of keys) {
+        if (saved[k] !== undefined) process.env[k] = saved[k];
+      }
+    }
   });
 
   it("prevents coach self-verification and requires admin approval before publishing slots", async () => {

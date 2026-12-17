@@ -19,6 +19,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1192.0",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/client": "^6.19.3",
     "clsx": "^2.1.1",

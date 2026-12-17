@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { saveUpload } from "@/lib/files";
+import { saveUpload, deleteStoredFile } from "@/lib/files";
 import { audit } from "@/lib/audit";
 
 /**
@@ -54,9 +54,13 @@ export async function addCoachDocument(
 }
 
 export async function deleteCoachDocument(coachId: string, docId: string) {
-  const doc = await prisma.coachDocument.findUnique({ where: { id: docId } });
+  const doc = await prisma.coachDocument.findUnique({
+    where: { id: docId },
+    include: { file: true },
+  });
   if (!doc || doc.coachId !== coachId) throw new AppError("notFound", 404);
-  await prisma.coachDocument.delete({ where: { id: docId } });
+  await prisma.file.delete({ where: { id: doc.fileId } });
+  await deleteStoredFile(doc.file.storageKey).catch(() => {});
 }
 
 /**

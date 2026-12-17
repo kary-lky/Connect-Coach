@@ -40,11 +40,13 @@ npm run test
 npm run build
 ```
 
-## Production Deployment (Docker)
+## Production Deployment
+
+- **Railway (Recommended — Free $0 start → $5/mo Hobby + Custom Domain)**: follow the step-by-step guide in [DEPLOY_RAILWAY.md](./DEPLOY_RAILWAY.md) (uses `Dockerfile` + `railway.toml` + managed PostgreSQL + private S3-compatible Bucket).
+- **Docker Compose (Self-hosted VPS)**:
 
 ```bash
 cp .env.example .env
 # Fill in production secrets, SMTP settings, FPS/PayMe info, AUTH_URL=https://your-domain
 docker compose up -d --build
-docker compose exec web npx prisma migrate deploy
 ```
